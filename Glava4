@@ -1,0 +1,260 @@
+ Глава 4. Текстовые данные - Lyrics and Music Genres
+# Полный анализ по 6 этапам
+
+!pip install kagglehub -q
+
+import kagglehub
+import pandas as pd
+import re
+import nltk
+import matplotlib.pyplot as plt
+from wordcloud import WordCloud
+from collections import Counter
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+import numpy as np
+import os
+
+nltk.download('punkt', quiet=True)
+nltk.download('wordnet', quiet=True)
+nltk.download('omw-1.4', quiet=True)
+nltk.download('stopwords', quiet=True)
+
+from nltk.stem import WordNetLemmatizer
+from nltk.corpus import stopwords
+
+
+# 1. АВТОМАТИЧЕСКАЯ ЗАГРУЗКА ДАТАСЕТА С KAGGLE
+
+print("ЗАГРУЗКА ДАТАСЕТА С KAGGLE")
+
+# Скачивание датасета
+path = kagglehub.dataset_download("yuricordeiro/tcc-mba-ia-usp")
+print(f"Датасет скачан в: {path}")
+
+# Поиск CSV файла
+csv_file = None
+for file in os.listdir(path):
+    if file.endswith('.csv'):
+        csv_file = os.path.join(path, file)
+        print(f"Найден файл: {file}")
+        break
+
+if csv_file is None:
+    raise FileNotFoundError("CSV файл не найден в скачанном датасете")
+
+# Загрузка данных
+df = pd.read_csv(csv_file, sep=';', encoding='latin-1')
+print(f"Загружено записей: {len(df)}")
+print(f"Колонки: {df.columns.tolist()}")
+print(f"\nПервые 5 строк:")
+print(df.head())
+
+# Используем сбалансированную версию (если есть)
+if 'Letras-e-generos-balanced.csv' in str(csv_file):
+    print("\nИспользуется СБАЛАНСИРОВАННАЯ версия датасета (300 песен на жанр)")
+else:
+    print("\nИспользуется ПОЛНАЯ версия датасета")
+
+# Берём тексты песен
+texts = df['Lyrics'].copy()
+
+
+# 2. ОЧИСТКА ТЕКСТА (Step 1)
+print("ЭТАП 1. ОЧИСТКА ТЕКСТА")
+def clean_text(text):
+    if pd.isna(text):
+        return ""
+    text = str(text).lower()                     # нижний регистр
+    text = re.sub(r'[^a-z\']', ' ', text)        # только буквы и апострофы
+    text = re.sub(r'\s+', ' ', text).strip()     # убираем лишние пробелы
+    return text
+
+print("Пример очистки текста:")
+sample_idx = 0
+print(f"До:   {str(texts.iloc[sample_idx])[:150]}...")
+print(f"После: {clean_text(texts.iloc[sample_idx])[:150]}...")
+
+# Очищаем все тексты
+cleaned_texts = texts.apply(clean_text)
+
+# 3. ЛЕММАТИЗАЦИЯ
+print("ЭТАП 2. ЛЕММАТИЗАЦИЯ (WordNet)")
+lemmatizer = WordNetLemmatizer()
+
+def lemmatize_text(text):
+    words = text.split()
+    lemmatized = [lemmatizer.lemmatize(word) for word in words]
+    return ' '.join(lemmatized)
+
+print("Пример лемматизации:")
+sample_clean = cleaned_texts.iloc[sample_idx]
+sample_lemm = lemmatize_text(sample_clean)
+print(f"До лемматизации:   {sample_clean[:150]}...")
+print(f"После лемматизации: {sample_lemm[:150]}...")
+
+# Лемматизируем все очищенные тексты
+lemmatized_texts = cleaned_texts.apply(lemmatize_text)
+
+
+# 4. ПОДСЧЁТ ЧАСТОТЫ СЛОВ + ГРАФИК + ОБЛАКО СЛОВ
+
+
+print("ЭТАП 3. ПОДСЧЁТ ЧАСТОТЫ СЛОВ")
+
+# Объединяем все тексты
+all_text = ' '.join(lemmatized_texts)
+words = all_text.split()
+word_counts = Counter(words)
+top_words = word_counts.most_common(10)
+
+print("Топ-10 самых частотных слов:")
+for i, (word, count) in enumerate(top_words, 1):
+    print(f"  {i}. {word} — {count} раз(а)")
+
+# Столбчатая диаграмма
+plt.figure(figsize=(10, 6))
+words_top = [w[0] for w in top_words]
+counts_top = [w[1] for w in top_words]
+plt.bar(words_top, counts_top, color='steelblue', edgecolor='black')
+plt.title('Рисунок 17. Топ-10 самых частотных слов в коллекции текстов песен')
+plt.xlabel('Слова')
+plt.ylabel('Частота')
+plt.xticks(rotation=45, ha='right')
+plt.tight_layout()
+plt.savefig('figure_17_top_words.png', dpi=150)
+plt.show()
+print("График сохранён как 'figure_17_top_words.png'")
+
+# Облако слов (
+plt.figure(figsize=(12, 8))
+wordcloud = WordCloud(width=800, height=400, background_color='white',
+                      max_words=100, colormap='viridis').generate(all_text)
+plt.imshow(wordcloud, interpolation='bilinear')
+plt.axis('off')
+plt.title('Рисунок 18. Облако слов (WordCloud)', fontsize=14)
+plt.tight_layout()
+plt.savefig('figure_18_wordcloud.png', dpi=150)
+plt.show()
+print("Облако слов сохранено как 'figure_18_wordcloud.png'")
+
+
+# 5. УДАЛЕНИЕ СТОП-СЛОВ
+print("ЭТАП 4. УДАЛЕНИЕ СТОП-СЛОВ")
+# Загружаем английские стоп-слова
+stop_words = set(stopwords.words('english'))
+# Добавляем специфические для песен стоп-слова
+extra_stopwords = {'oh', 'na', 'la', 'yeah', 'baby', 'got', 'get', 'like', 'would', 'ooh', 'woah', 'ayy', 'uh'}
+stop_words.update(extra_stopwords)
+def remove_stopwords(text):
+    words = text.split()
+    filtered = [w for w in words if w not in stop_words]
+    return ' '.join(filtered)
+print(f"Загружено стоп-слов: {len(stop_words)}")
+# Пример удаления
+print("\nПример удаления стоп-слов:")
+print(f"  До: {lemmatized_texts.iloc[sample_idx][:150]}...")
+print(f"  После: {remove_stopwords(lemmatized_texts.iloc[sample_idx])[:150]}...")
+# Удаляем стоп-слова из всех текстов
+filtered_texts = lemmatized_texts.apply(remove_stopwords)
+# Подсчёт частоты после удаления
+filtered_all = ' '.join(filtered_texts)
+filtered_words = filtered_all.split()
+filtered_counts = Counter(filtered_words)
+filtered_top = filtered_counts.most_common(10)
+
+print("\nТоп-10 слов после удаления стоп-слов:")
+for i, (word, count) in enumerate(filtered_top, 1):
+    print(f"  {i}. {word} — {count} раз(а)")
+
+
+# 6. TF-IDF
+print("ЭТАП 5. TF-IDF ВЕКТОРИЗАЦИЯ")
+
+# Векторизация
+vectorizer = TfidfVectorizer(max_features=500, stop_words='english')
+tfidf_matrix = vectorizer.fit_transform(filtered_texts)
+
+feature_names = vectorizer.get_feature_names_out()
+
+print(f"Размер словаря (уникальных терминов): {len(feature_names)}")
+print(f"Размерность TF-IDF матрицы: {tfidf_matrix.shape[0]} документов × {tfidf_matrix.shape[1]} признаков")
+
+# Пример вектора для первого текста
+print(f"\nПример TF-IDF вектора для документа {sample_idx + 1}:")
+non_zero = tfidf_matrix[sample_idx].nonzero()[1]
+print("  Ненулевые веса терминов:")
+for idx in non_zero[:10]:
+    print(f"    '{feature_names[idx]}': {tfidf_matrix[sample_idx, idx]:.4f}")
+
+
+# 7. ИНФОРМАЦИОННЫЙ ПОИСК
+print("\n" + "=" * 60)
+print("ЭТАП 6. ИНФОРМАЦИОННЫЙ ПОИСК")
+print("=" * 60)
+
+def search(query, tfidf_matrix, vectorizer, texts, top_n=3):
+    # Очистка и векторизация запроса
+    query_clean = clean_text(query)
+    query_lemm = lemmatize_text(query_clean)
+    query_vec = vectorizer.transform([query_lemm])
+    # Косинусное сходство
+    similarities = cosine_similarity(query_vec, tfidf_matrix).flatten()
+    # Топ-N результатов
+    top_indices = similarities.argsort()[-top_n:][::-1]
+    results = []
+    for idx in top_indices:
+        if similarities[idx] > 0:
+            results.append({
+                'text': texts.iloc[idx][:150] + '...' if len(str(texts.iloc[idx])) > 150 else texts.iloc[idx],
+                'score': similarities[idx]
+            })
+    return results
+
+# Тестируем поиск
+print("\nПоисковый запрос 1: 'love hurts'")
+results1 = search("love hurts", tfidf_matrix, vectorizer, df['Lyrics'])
+for i, res in enumerate(results1, 1):
+    print(f"  {i}. Сходство: {res['score']:.4f} — {res['text']}")
+
+print("\nПоисковый запрос 2: 'party dance'")
+results2 = search("party dance", tfidf_matrix, vectorizer, df['Lyrics'])
+for i, res in enumerate(results2, 1):
+    print(f"  {i}. Сходство: {res['score']:.4f} — {res['text']}")
+
+print("\nПоисковый запрос 3: 'heart soul'")
+results3 = search("heart soul", tfidf_matrix, vectorizer, df['Lyrics'])
+for i, res in enumerate(results3, 1):
+    print(f"  {i}. Сходство: {res['score']:.4f} — {res['text']}")
+
+print("ВСЕ 6 ЭТАПОВ АНАЛИЗА ЗАВЕРШЕНЫ")
+
+
+# 8. ВЫВОД ПРИМЕРОВ ТРАНСФОРМАЦИИ ТЕКСТА
+
+print("ПРИМЕРЫ ТРАНСФОРМАЦИИ ТЕКСТА (для вставки в отчёт)")
+print("\nТаблица. Примеры обработки текста:")
+print("-" * 80)
+print(f"{'Этап':<20} {'Текст':<60}")
+print("-" * 80)
+original = str(df['Lyrics'].iloc[sample_idx])
+cleaned = cleaned_texts.iloc[sample_idx]
+lemmatized = lemmatized_texts.iloc[sample_idx]
+no_stop = filtered_texts.iloc[sample_idx]
+print(f"{'Исходный':<20} {original[:55]}...")
+print(f"{'После очистки':<20} {cleaned[:55]}...")
+print(f"{'После лемматизации':<20} {lemmatized[:55]}...")
+print(f"{'После стоп-слов':<20} {no_stop[:55]}...")
+print("-" * 80)
+
+# Дополнительная таблица для отчёта
+
+print("ТАБЛИЦА ДЛЯ ОТЧЁТА: Топ-10 слов до и после удаления стоп-слов")
+print(f"\n{'№':<5} {'До удаления':<20} {'Частота':<10} | {'После удаления':<20} {'Частота':<10}")
+for i in range(10):
+    before_word = top_words[i][0] if i < len(top_words) else '-'
+    before_count = top_words[i][1] if i < len(top_words) else '-'
+    after_word = filtered_top[i][0] if i < len(filtered_top) else '-'
+    after_count = filtered_top[i][1] if i < len(filtered_top) else '-'
+    print(f"{i+1:<5} {before_word:<20} {before_count:<10} | {after_word:<20} {after_count:<10}")
+print("-" * 70)
