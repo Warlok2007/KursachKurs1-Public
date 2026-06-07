@@ -1,0 +1,129 @@
+
+# Глава 3. Временные ряды - NVIDIA Daily Stock Prices
+
+!pip install kagglehub -q
+import kagglehub
+
+path = kagglehub.dataset_download("ibrahimshahrukh/nvidia-daily-stock-prices-20162026-dataset")
+print(f"Датасет скачан в: {path}")
+
+import os
+for file in os.listdir(path):
+    if file.endswith('.csv'):
+        csv_path = os.path.join(path, file)
+        print(f"Найден файл: {file}")
+
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+from statsmodels.tsa.seasonal import seasonal_decompose
+
+df = pd.read_csv(csv_path)
+print(f"Загружено записей: {len(df)}")
+print(df.head())
+
+
+df['Date'] = pd.to_datetime(df['Date'])
+df.set_index('Date', inplace=True)
+df.sort_index(inplace=True)
+
+# РИСУНОК 18
+plt.figure(figsize=(14, 6))
+plt.plot(df.index, df['Close'], linewidth=1.5, color='steelblue')
+plt.title('Рисунок 18. Динамика цены закрытия акций NVIDIA (2016-2026)')
+plt.xlabel('Дата')
+plt.ylabel('Цена закрытия (доллары США)')
+plt.tight_layout()
+plt.savefig('figure_18_close_price.png', dpi=150)
+plt.show()
+
+# РИСУНОК 19
+fig, axes = plt.subplots(4, 1, figsize=(14, 10), sharex=True)
+axes[0].plot(df.index, df['Open'], linewidth=1, color='green')
+axes[0].set_ylabel('Open')
+axes[1].plot(df.index, df['High'], linewidth=1, color='red')
+axes[1].set_ylabel('High')
+axes[2].plot(df.index, df['Low'], linewidth=1, color='orange')
+axes[2].set_ylabel('Low')
+axes[3].plot(df.index, df['Close'], linewidth=1, color='steelblue')
+axes[3].set_ylabel('Close')
+axes[3].set_xlabel('Дата')
+plt.suptitle('Рисунок 19. Графики всех каналов временного ряда')
+plt.tight_layout()
+plt.savefig('figure_19_all_channels.png', dpi=150)
+plt.show()
+
+# РИСУНОК 20
+plt.figure(figsize=(10, 6))
+sns.boxplot(data=df[['Open', 'High', 'Low', 'Close']])
+plt.title('Рисунок 20. Ящичные диаграммы распределения ценовых каналов')
+plt.xlabel('Канал')
+plt.ylabel('Цена (доллары США)')
+plt.tight_layout()
+plt.savefig('figure_20_boxplots.png', dpi=150)
+plt.show()
+
+# РИСУНОК 21
+plt.figure(figsize=(10, 6))
+sns.boxplot(data=df[['Open', 'High', 'Low', 'Close']])
+plt.title('Рисунок 21. Сравнение диапазонов значений каналов')
+plt.xlabel('Канал')
+plt.ylabel('Цена (доллары США)')
+plt.tight_layout()
+plt.savefig('figure_21_ranges.png', dpi=150)
+plt.show()
+
+# РИСУНОК 22
+plt.figure(figsize=(8, 6))
+corr_matrix = df[['Open', 'High', 'Low', 'Close']].corr()
+sns.heatmap(corr_matrix, annot=True, fmt='.3f', cmap='coolwarm', square=True)
+plt.title('Рисунок 22. Тепловая карта матрицы корреляций каналов')
+plt.tight_layout()
+plt.savefig('figure_22_correlation_heatmap.png', dpi=150)
+plt.show()
+
+# РИСУНОК 23
+decomposition = seasonal_decompose(df['Close'], model='additive', period=5)
+fig, axes = plt.subplots(4, 1, figsize=(14, 10), sharex=True)
+axes[0].plot(df.index, decomposition.observed, linewidth=1, color='steelblue')
+axes[0].set_ylabel('Исходный ряд')
+axes[1].plot(df.index, decomposition.trend, linewidth=1, color='green')
+axes[1].set_ylabel('Тренд')
+axes[2].plot(df.index, decomposition.seasonal, linewidth=1, color='orange')
+axes[2].set_ylabel('Сезонность')
+axes[3].plot(df.index, decomposition.resid, linewidth=1, color='red')
+axes[3].set_ylabel('Шум (остатки)')
+axes[3].set_xlabel('Дата')
+plt.suptitle('Рисунок 23. Декомпозиция ряда цены закрытия')
+plt.tight_layout()
+plt.savefig('figure_23_decomposition.png', dpi=150)
+plt.show()
+
+# РИСУНОК 24
+residuals = decomposition.resid.dropna()
+plt.figure(figsize=(10, 6))
+plt.hist(residuals, bins=50, color='steelblue', edgecolor='black')
+plt.title('Рисунок 24. Гистограмма распределения шума (остатков)')
+plt.xlabel('Значение остатков')
+plt.ylabel('Частота')
+plt.tight_layout()
+plt.savefig('figure_24_residuals_histogram.png', dpi=150)
+plt.show()
+
+# РАСЧЁТ SNR
+signal = decomposition.trend + decomposition.seasonal
+signal_clean = signal.dropna()
+noise_clean = residuals
+var_signal = np.var(signal_clean)
+var_noise = np.var(noise_clean)
+snr = 10 * np.log10(var_signal / var_noise)
+print(f"SNR = {snr:.2f} дБ")
+
+# ВЫВОД СТАТИСТИКИ
+print("\nСтатистические характеристики:")
+print(df[['Open', 'High', 'Low', 'Close']].describe().round(2))
+
+print("\nМатрица корреляций:")
+print(corr_matrix.round(3))
