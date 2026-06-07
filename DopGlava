@@ -1,0 +1,41 @@
+# Поиск для главы 4
+print("\n" + "=" * 60)
+print("ТЕСТИРОВАНИЕ ПОИСКОВЫХ ЗАПРОСОВ")
+print("=" * 60)
+# Запрос 1
+print("\nПоисковый запрос: 'rock star'")
+results = search("rock star", tfidf_matrix, vectorizer, df['Lyrics'])
+for i, res in enumerate(results, 1):
+    print(f"  {i}. Сходство: {res['score']:.4f} — {res['text']}")
+# Запрос 2 (дополнительный, для разнообразия)
+print("\nПоисковый запрос: 'money cash'")
+results = search("money cash", tfidf_matrix, vectorizer, df['Lyrics'])
+for i, res in enumerate(results, 1):
+    print(f"  {i}. Сходство: {res['score']:.4f} — {res['text']}")
+
+
+
+# Таблицы для главы 1
+mport pandas as pd
+import matplotlib.pyplot as plt
+# Загрузка данных
+url = "https://raw.githubusercontent.com/RiahiVahid/Framingham-Heart-study-dataset/master/framingham_heart_disease.csv"
+df = pd.read_csv(url)
+# Список категориальных признаков (8 штук, включая education)
+cat_features = ['male', 'currentSmoker', 'BPMeds', 'prevalentStroke', 'prevalentHyp', 'diabetes', 'education', 'TenYearCHD']
+# Названия для подписей
+names = ['Пол (1-муж, 0-жен)', 'Курит (1-да, 0-нет)', 'Лекарства от давления',
+         'Инсульт ранее', 'Гипертония ранее', 'Диабет', 'Уровень образования', 'Болезнь сердца за 10 лет']
+# Построение графиков (2 строки × 4 столбца = 8)
+fig, axes = plt.subplots(2, 4, figsize=(16, 8))
+axes = axes.flatten()
+for i, (feat, name) in enumerate(zip(cat_features, names)):
+    counts = df[feat].value_counts().sort_index()
+    axes[i].bar(counts.index.astype(str), counts.values, color='steelblue', edgecolor='black')
+    axes[i].set_title(name, fontsize=10)
+    axes[i].set_xlabel(feat)
+    axes[i].set_ylabel('Количество')
+plt.suptitle('Рисунок 10. Распределение категориальных признаков', fontsize=14, fontweight='bold')
+plt.tight_layout()
+plt.savefig('figure_10_categorical.png', dpi=150)
+plt.show()
